@@ -1,0 +1,21 @@
+{
+  "housekeeping": {
+    "display_name": "Housekeeping Agent",
+    "description": "Handles in-room cleaning, fresh towels and linens, turndown service, and amenity restocking.",
+    "capabilities": [
+      "schedule a room cleaning",
+      "arrange turndown service",
+      "restock in-room amenities"
+    ],
+    "endpoint": "http://hermes-housekeeping:8642/v1/chat/completions"
+  },
+  "restaurant": {
+    "display_name": "Restaurant / Room Service Agent",
+    "description": "Handles food and beverage: room-service orders, menu questions, and dietary or allergy requests.",
+    "capabilities": [
+      "place a room-service food order",
+      "answer menu and dietary questions"
+    ],
+    "endpoint": "http://hermes-restaurant:8642/v1/chat/completions"
+  }
+}

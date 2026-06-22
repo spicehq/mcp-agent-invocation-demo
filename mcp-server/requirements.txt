@@ -1,0 +1,5 @@
+# FastMCP server with Streamable HTTP transport (the transport Spice's MCP
+# client speaks via `from: mcp:http://...`).
+mcp>=1.10.0
+# Async HTTP client for invoke_agent (must not block FastMCP's event loop).
+httpx>=0.27

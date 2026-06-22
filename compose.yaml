@@ -1,0 +1,91 @@
+# Local stack for the agent-to-agent invocation demo, using REAL NousResearch
+# Hermes agents.
+#
+#   mcp-server          — the custom MCP broker (agent_mesh). Spice (on the
+#                         host) registers it and re-exposes it via /v1/mcp.
+#                         invoke_agent calls the delegate agents' API servers.
+#   hermes-receptionist — entry-point Hermes agent. The guest talks to it via
+#                         the Hermes portal (dashboard, :9119). It also runs its
+#                         OpenAI API server (:8201) for scripted testing.
+#   hermes-housekeeping — delegate Hermes agent (room cleaning), API server :8202.
+#   hermes-restaurant   — delegate Hermes agent (room service),  API server :8203.
+#
+# Each Hermes agent uses Spice (on the HOST) for BOTH its model
+# (/v1/chat/completions) and its tools (/v1/mcp). spiced runs on the host
+# (v2.0.1); containers reach it at host.docker.internal:${SPICE_HTTP_PORT}.
+#
+# Config + persona for each agent are mounted read-only (config.yaml + SOUL.md);
+# Hermes state lives in a per-agent named volume.
+
+x-hermes-common: &hermes-common
+  image: nousresearch/hermes-agent:latest
+  restart: unless-stopped
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  environment: &hermes-env
+    SPICE_BASE_URL: http://host.docker.internal:${SPICE_HTTP_PORT:-8090}/v1
+    SPICE_MCP_URL: http://host.docker.internal:${SPICE_HTTP_PORT:-8090}/v1/mcp
+    SPICE_API_KEY: demo-key
+    API_SERVER_ENABLED: "true"
+    API_SERVER_HOST: 0.0.0.0
+    API_SERVER_KEY: ${HERMES_API_KEY:-hermes-demo-key-0123456789abcdef}
+  command: ["gateway", "run"]
+
+services:
+  mcp-server:
+    build: ./mcp-server
+    container_name: agentmesh-mcp-server
+    environment:
+      HERMES_API_KEY: ${HERMES_API_KEY:-hermes-demo-key-0123456789abcdef}
+    ports:
+      - "9100:9100"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import socket; socket.create_connection(('localhost',9100),timeout=2)\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  hermes-receptionist:
+    <<: *hermes-common
+    container_name: agentmesh-hermes-receptionist
+    environment:
+      <<: *hermes-env
+      # Bring up the Hermes portal (dashboard) so a human drives the demo from
+      # the browser — the production-like entry. Basic-auth is mandatory on a
+      # non-loopback bind; demo/demo for local use only.
+      HERMES_DASHBOARD: "1"
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: demo
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: demo
+      HERMES_DASHBOARD_BASIC_AUTH_SECRET: agentmesh-demo-session-secret
+    ports:
+      - "9119:9119"   # Hermes portal (browser entry)
+      - "8201:8642"   # OpenAI API server (for scripted testing / parity)
+    volumes:
+      - receptionist_data:/opt/data
+      - ./hermes/receptionist/config.yaml:/opt/data/config.yaml:ro
+      - ./hermes/receptionist/SOUL.md:/opt/data/SOUL.md:ro
+
+  hermes-housekeeping:
+    <<: *hermes-common
+    container_name: agentmesh-hermes-housekeeping
+    ports:
+      - "8202:8642"
+    volumes:
+      - housekeeping_data:/opt/data
+      - ./hermes/housekeeping/config.yaml:/opt/data/config.yaml:ro
+      - ./hermes/housekeeping/SOUL.md:/opt/data/SOUL.md:ro
+
+  hermes-restaurant:
+    <<: *hermes-common
+    container_name: agentmesh-hermes-restaurant
+    ports:
+      - "8203:8642"
+    volumes:
+      - restaurant_data:/opt/data
+      - ./hermes/restaurant/config.yaml:/opt/data/config.yaml:ro
+      - ./hermes/restaurant/SOUL.md:/opt/data/SOUL.md:ro
+
+volumes:
+  receptionist_data:
+  housekeeping_data:
+  restaurant_data:

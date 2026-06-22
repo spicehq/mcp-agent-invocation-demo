@@ -1,0 +1,18 @@
+# Housekeeping agent — invoked by the receptionist via its API server. Uses
+# Spice for both model and tools; drives its own loop. Mounted read-only.
+model:
+  provider: custom
+  base_url: ${SPICE_BASE_URL}
+  api_key: ${SPICE_API_KEY}
+  default: housekeeping
+  context_length: 128000
+  max_tokens: 4096
+
+mcp_servers:
+  spice:
+    url: ${SPICE_MCP_URL}
+    headers:
+      X-API-Key: ${SPICE_API_KEY}
+    tools:
+      include:
+        - agent_mesh/request_room_cleaning

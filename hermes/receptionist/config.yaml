@@ -1,0 +1,26 @@
+# Receptionist agent — the guest-facing entry point (talked to via the Hermes
+# portal). It uses Spice for BOTH its model and its tools, and drives its own
+# agent loop: discover the other agents, then delegate to the right one.
+#
+# ${...} values are filled from the container environment (see compose.yaml),
+# so the Spice host/port stays configurable. Mounted read-only.
+model:
+  provider: custom
+  base_url: ${SPICE_BASE_URL}
+  api_key: ${SPICE_API_KEY}
+  default: receptionist
+  context_length: 128000
+  max_tokens: 4096
+
+mcp_servers:
+  spice:
+    url: ${SPICE_MCP_URL}
+    headers:
+      X-API-Key: ${SPICE_API_KEY}
+    tools:
+      # Scoped to just the routing tools (per-agent tool scoping at the Hermes
+      # layer). Restricting this at the Spice layer per-agent would be the
+      # enterprise Cedar policy flow.
+      include:
+        - agent_mesh/discover_agents
+        - agent_mesh/invoke_agent

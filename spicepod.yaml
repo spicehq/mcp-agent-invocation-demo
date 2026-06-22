@@ -1,0 +1,77 @@
+version: v1
+kind: Spicepod
+name: mcp-agent-invocation-demo
+description: |
+  Spice as the model gateway, MCP tool/registry provider, and observability
+  plane for real NousResearch Hermes agents doing agent-to-agent (A2A)
+  invocation.
+
+  Each Hermes agent (receptionist, housekeeping, restaurant) uses Spice for
+  BOTH its model (`/v1/chat/completions`) and its tools (`/v1/mcp`, which
+  re-exposes the `agent_mesh` broker). So every model completion, tool call,
+  and agent-to-agent hop is captured in `runtime.task_history` — one audit
+  plane for the whole multi-agent conversation.
+
+runtime:
+  # The observability plane: every chat, completion, and tool call (including
+  # the cross-agent invoke_agent hop) is recorded as a queryable row.
+  task_history:
+    enabled: true
+    captured_output: truncated
+
+  # v2 requires auth on /v1/mcp (and /v1/tools). One static demo key, which the
+  # Hermes agents present both as their model API key (Bearer on
+  # /v1/chat/completions) and as the X-API-Key header on /v1/mcp. The `:rw`
+  # suffix tags the key ReadWrite; clients send just `demo-key`.
+  auth:
+    api-key:
+      enabled: true
+      keys:
+        - demo-key:rw
+
+  # The Hermes agents reach /v1/mcp via host.docker.internal; "*" disables the
+  # DNS-rebinding Host-header allowlist (fine for a local demo). In production
+  # list the exact hostnames instead.
+  mcp:
+    allowed_hosts: ["*"]
+
+# ============================================================================
+# Tools — the custom MCP broker, registered once and re-exposed to the Hermes
+# agents through Spice's own /v1/mcp endpoint. It serves:
+#   discover_agents()                  — the agent registry (who can I delegate to)
+#   invoke_agent(agent_id, message)    — the agent-to-agent hop (calls the
+#                                        target Hermes agent's API server)
+#   request_room_cleaning(...)         — housekeeping's action tool
+#   place_room_service_order(...)      — restaurant's action tool
+#
+# Each Hermes agent connects to /v1/mcp and uses MCP `tools.include` to take
+# only its own slice (see each agent's config.yaml). At the spicepod level the
+# tools are unscoped; per-agent restriction here would be the enterprise Cedar
+# policy flow.
+# ============================================================================
+tools:
+  - name: agent_mesh
+    from: mcp:http://127.0.0.1:9100/mcp
+    description: |
+      Agent registry + broker for the hotel agents, re-exposed through Spice's
+      /v1/mcp: discover_agents, invoke_agent, and the specialists' action tools.
+
+# ============================================================================
+# Models — one plain passthrough per agent. No tools and no system prompt here:
+# the real Hermes agent drives its own loop and carries its own persona; Spice
+# is its model gateway. Per-agent model names keep per-agent attribution in
+# task_history (you can see which agent did which completion).
+# ============================================================================
+models:
+  - from: openai:gpt-4o
+    name: receptionist
+    params:
+      openai_api_key: ${secrets:OPENAI_API_KEY}
+  - from: openai:gpt-4o
+    name: housekeeping
+    params:
+      openai_api_key: ${secrets:OPENAI_API_KEY}
+  - from: openai:gpt-4o
+    name: restaurant
+    params:
+      openai_api_key: ${secrets:OPENAI_API_KEY}

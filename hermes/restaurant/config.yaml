@@ -1,0 +1,18 @@
+# Restaurant / Room Service agent — invoked by the receptionist via its API
+# server. Uses Spice for both model and tools; drives its own loop. Read-only.
+model:
+  provider: custom
+  base_url: ${SPICE_BASE_URL}
+  api_key: ${SPICE_API_KEY}
+  default: restaurant
+  context_length: 128000
+  max_tokens: 4096
+
+mcp_servers:
+  spice:
+    url: ${SPICE_MCP_URL}
+    headers:
+      X-API-Key: ${SPICE_API_KEY}
+    tools:
+      include:
+        - agent_mesh/place_room_service_order
