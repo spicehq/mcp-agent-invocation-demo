@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import uuid
 from pathlib import Path
 
 import httpx
@@ -95,7 +96,10 @@ async def invoke_agent(agent_id: str, message: str) -> str:
         return f"ERROR: unknown agent_id '{agent_id}'. Valid agents: {valid}. Call discover_agents() first."
 
     endpoint = reg[agent_id]["endpoint"]
-    headers = {}
+    # Give each delegation a session id so the target Hermes agent PERSISTS the
+    # conversation — it then shows up as an inspectable chat in that agent's
+    # Hermes UI (otherwise the API call is stateless and leaves no trace there).
+    headers = {"X-Hermes-Session-Id": f"a2a-{agent_id}-{uuid.uuid4().hex[:8]}"}
     if HERMES_API_KEY:
         headers["Authorization"] = f"Bearer {HERMES_API_KEY}"
     print(f"[broker] invoke_agent → {agent_id}: {message!r}", flush=True)

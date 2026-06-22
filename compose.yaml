@@ -5,10 +5,12 @@
 #                         host) registers it and re-exposes it via /v1/mcp.
 #                         invoke_agent calls the delegate agents' API servers.
 #   hermes-receptionist — entry-point Hermes agent. The guest talks to it via
-#                         the Hermes portal (dashboard, :9119). It also runs its
-#                         OpenAI API server (:8201) for scripted testing.
-#   hermes-housekeeping — delegate Hermes agent (room cleaning), API server :8202.
-#   hermes-restaurant   — delegate Hermes agent (room service),  API server :8203.
+#                         the Hermes portal (UI :9119); API server :8201.
+#   hermes-housekeeping — delegate Hermes agent (room cleaning). UI :9120; API :8202.
+#   hermes-restaurant   — delegate Hermes agent (room service).  UI :9121; API :8203.
+#
+# Every agent exposes its own Hermes UI so the demoer can open each agent's
+# chats side by side: receptionist :9119, housekeeping :9120, restaurant :9121.
 #
 # Each Hermes agent uses Spice (on the HOST) for BOTH its model
 # (/v1/chat/completions) and its tools (/v1/mcp). spiced runs on the host
@@ -29,6 +31,14 @@ x-hermes-common: &hermes-common
     API_SERVER_ENABLED: "true"
     API_SERVER_HOST: 0.0.0.0
     API_SERVER_KEY: ${HERMES_API_KEY:-hermes-demo-key-0123456789abcdef}
+    # Every agent runs its Hermes UI (dashboard) so the demoer can open each
+    # agent's own chats/sessions side by side. Each container binds the
+    # dashboard on 9119; the host port differs per agent (see below). Basic
+    # auth is mandatory on a non-loopback bind — demo/demo, local use only.
+    HERMES_DASHBOARD: "1"
+    HERMES_DASHBOARD_BASIC_AUTH_USERNAME: demo
+    HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: demo
+    HERMES_DASHBOARD_BASIC_AUTH_SECRET: agentmesh-demo-session-secret
   command: ["gateway", "run"]
 
 services:
@@ -48,17 +58,8 @@ services:
   hermes-receptionist:
     <<: *hermes-common
     container_name: agentmesh-hermes-receptionist
-    environment:
-      <<: *hermes-env
-      # Bring up the Hermes portal (dashboard) so a human drives the demo from
-      # the browser — the production-like entry. Basic-auth is mandatory on a
-      # non-loopback bind; demo/demo for local use only.
-      HERMES_DASHBOARD: "1"
-      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: demo
-      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: demo
-      HERMES_DASHBOARD_BASIC_AUTH_SECRET: agentmesh-demo-session-secret
     ports:
-      - "9119:9119"   # Hermes portal (browser entry)
+      - "9119:9119"   # Hermes UI — the guest-facing portal (browser entry)
       - "8201:8642"   # OpenAI API server (for scripted testing / parity)
     volumes:
       - receptionist_data:/opt/data
@@ -69,7 +70,8 @@ services:
     <<: *hermes-common
     container_name: agentmesh-hermes-housekeeping
     ports:
-      - "8202:8642"
+      - "9120:9119"   # Hermes UI — inspect housekeeping's chats
+      - "8202:8642"   # OpenAI API server (invoke_agent target)
     volumes:
       - housekeeping_data:/opt/data
       - ./hermes/housekeeping/config.yaml:/opt/data/config.yaml:ro
@@ -79,7 +81,8 @@ services:
     <<: *hermes-common
     container_name: agentmesh-hermes-restaurant
     ports:
-      - "8203:8642"
+      - "9121:9119"   # Hermes UI — inspect restaurant's chats
+      - "8203:8642"   # OpenAI API server (invoke_agent target)
     volumes:
       - restaurant_data:/opt/data
       - ./hermes/restaurant/config.yaml:/opt/data/config.yaml:ro

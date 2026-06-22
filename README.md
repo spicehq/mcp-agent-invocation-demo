@@ -45,17 +45,20 @@ Spice wears **two hats at once**:
 
 ## The agents
 
-| Agent | Spice model | Tools (scoped) | Entry | Role |
+| Agent | Spice model | Tools (scoped) | Hermes UI · API | Role |
 | --- | --- | --- | --- | --- |
-| **Receptionist** | `receptionist` | `agent_mesh/discover_agents`, `agent_mesh/invoke_agent` | **Portal** (`:9119`) | Guest-facing router. Delegates anything it can't do itself. |
-| **Housekeeping** | `housekeeping` | `agent_mesh/request_room_cleaning` | API server (`:8202`) | Cleaning, towels, turndown. |
-| **Restaurant** | `restaurant` | `agent_mesh/place_room_service_order` | API server (`:8203`) | Room-service food & drink. |
+| **Receptionist** | `receptionist` | `agent_mesh/discover_agents`, `agent_mesh/invoke_agent` | UI `:9119` (guest portal) · API `:8201` | Guest-facing router. Delegates anything it can't do itself. |
+| **Housekeeping** | `housekeeping` | `agent_mesh/request_room_cleaning` | UI `:9120` · API `:8202` | Cleaning, towels, turndown. |
+| **Restaurant** | `restaurant` | `agent_mesh/place_room_service_order` | UI `:9121` · API `:8203` | Room-service food & drink. |
 
 Each agent is a **real Hermes gateway** (not a stub): its persona is a
 `SOUL.md`, its model backend and MCP tools are Spice, and it drives its own
-agent loop. The receptionist is reached through the **Hermes portal** (a human
-chats in the browser); the delegates expose Hermes's **OpenAI-compatible API
-server**, which is what `invoke_agent` calls.
+agent loop. **Every agent exposes its own Hermes UI** (login `demo`/`demo`) so
+the demoer can open each one and inspect that agent's chats side by side — the
+guest talks to the receptionist through its UI, and each delegation the broker
+makes lands as a labelled session (`a2a-<agent>-…`) in the invoked agent's UI,
+with the full task → tool-call → response history. The delegates also expose
+Hermes's **OpenAI-compatible API server**, which is what `invoke_agent` calls.
 
 ## How it maps to the A2A asks
 
@@ -92,7 +95,11 @@ Then drive it the **production-like way — through the portal**:
    *"Hi, this is room 412 — could someone clean my room and bring extra towels
    this afternoon?"*
 3. Watch it delegate to Housekeeping and report back the work-order number.
-4. `make trace` — see the whole cross-agent conversation in `task_history`.
+4. Open the **other agents' UIs** to inspect their side of the conversation —
+   Housekeeping at **http://localhost:9120**, Restaurant at
+   **http://localhost:9121** (same `demo`/`demo` login). Each delegation shows
+   up as a session there.
+5. `make trace` — see the whole cross-agent conversation in `task_history`.
 
 Or drive it **scripted** (hits the receptionist's API server directly):
 
@@ -166,48 +173,6 @@ the per-agent boundaries are layered on top.
 
 Because the agents use Spice for both model and tools, Spice is the single
 observability/governance point for every hop.
-
-> **Note on the audit trail.** The full tool-call + A2A-hop capture in
-> `task_history` relies on Spice recording tool invocations made through the
-> `/v1/mcp` gateway. The per-agent **completions** are captured by every Spice
-> build; the **gateway tool-call** rows come from the MCP-gateway task-history
-> auditing in current Spice.
-
-## Extending it — add an agent
-
-To add, say, a **Concierge**:
-
-1. Add a `concierge` model to `spicepod.yaml` (plain passthrough).
-2. Add a tool to `mcp-server/server.py` (e.g. `book_taxi`) and a `concierge`
-   entry to `mcp-server/registry.json` (endpoint
-   `http://hermes-concierge:8642/v1/chat/completions`).
-3. Add `hermes/concierge/{config.yaml,SOUL.md}` (copy an existing agent; set the
-   model name + `tools.include`).
-4. Add a `hermes-concierge` service to `compose.yaml`.
-
-`discover_agents()` surfaces it immediately and the receptionist can route to it.
-
-## Why spiced runs on the host (and the all-in-compose alternative)
-
-The runtime under test here is **v2.0.1**, and the only v2.0.1 models-enabled
-build in this environment is the host `spice` binary — so spiced runs on the
-host (`make spice`) and the agents + broker run in compose. Containers reach
-spiced at `host.docker.internal:${SPICE_HTTP_PORT}`; spiced reaches the broker at
-`127.0.0.1:9100`.
-
-To run **everything** in compose, add a `spice` service (pinned models image),
-point the agents' `SPICE_BASE_URL`/`SPICE_MCP_URL` at `http://spice:8090/...`,
-and set the spicepod's broker tool URL to `http://mcp-server:9100/mcp`.
-
-## Limitations (honest notes)
-
-- **LLM-driven, not deterministic RPC.** The receptionist *decides* to delegate.
-- **Synchronous + nested.** A two-agent turn runs two real Hermes loops back to
-  back (~20–30s). For long agent work, an async task pattern (submit + poll)
-  would fit better.
-- **Separate traces across the hop.** The invoked agent's reasoning is a
-  distinct `trace_id` (it arrives via a fresh request), correlated by time.
-  Propagating `traceparent` through the broker would stitch them into one tree.
 
 ## Layout
 
