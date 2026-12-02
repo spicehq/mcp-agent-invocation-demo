@@ -2,5 +2,7 @@
 # FastMCP server with Streamable HTTP transport (the transport Spice's MCP
 # client speaks via `from: mcp:http://...`).
 mcp>=1.10.0
+# The lock also contains httpx2 and httpcore2. They are dependencies of mcp,
+# not of this file, and are separate from httpx and httpcore.
 # Async HTTP client for invoke_agent (must not block FastMCP's event loop).
 httpx>=0.27
